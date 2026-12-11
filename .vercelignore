@@ -1,0 +1,4 @@
+# Keep the term check, its allowlist, and the repository policy line off the public site.
+# Vercel otherwise publishes every file, including .github.
+.github
+README.md
