@@ -1,7 +1,9 @@
 # Literal phrases, one per line. A hit is ignored only when the matched term
 # sits inside one of these phrases in the same published string.
 # Matching is case-insensitive. Blank lines and lines starting with # are ignored.
-# Use this for false positives. Do not list real page copy here.
+# Use this for false positives and for published URLs the owner has explicitly allowed.
 #
 # README.md states the site rule. That sentence is not page copy.
 No references to AI on this site (owner's rule).
+# Owner decision (Dec 11): this Grokipedia profile URL stays in homepage JSON-LD.
+https://grokipedia.com/page/karl-hargestam
