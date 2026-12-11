@@ -1,0 +1,7 @@
+# Literal phrases, one per line. A hit is ignored only when the matched term
+# sits inside one of these phrases in the same published string.
+# Matching is case-insensitive. Blank lines and lines starting with # are ignored.
+# Use this for false positives. Do not list real page copy here.
+#
+# README.md states the site rule. That sentence is not page copy.
+No references to AI on this site (owner's rule).
