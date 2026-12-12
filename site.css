@@ -22,6 +22,8 @@
     .poster-mark{border-left:clamp(.45rem,1vw,.7rem) solid var(--red);padding-left:clamp(1rem,2.2vw,2rem)}
     .hero-kicker{margin:0 0 .4rem;font-size:clamp(.78rem,1.5vw,1rem);font-weight:700;letter-spacing:.26em;text-transform:uppercase}
     h1{margin:0;font-size:clamp(3.15rem,11.5vw,9.5rem);line-height:.78;letter-spacing:-.075em;font-weight:900;text-transform:uppercase;max-width:9ch}
+    .hero h1{max-width:none}
+    .poster-line{display:block}
     .ethiopia{display:block;margin-top:.4rem;font-family:"Bodoni Moda",serif;font-style:italic;font-size:clamp(2.8rem,8.5vw,7rem);font-weight:500;letter-spacing:-.04em;text-transform:none;color:#fff}
     .tagline{margin:clamp(1.3rem,3vw,2.2rem) 0 0;max-width:28rem;font-size:clamp(1rem,1.8vw,1.25rem);font-weight:600;letter-spacing:.02em}
     .hero-actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.6rem}
@@ -103,8 +105,15 @@
 .pager a[rel="next"]{margin-left:auto;text-align:right;align-items:flex-end}
 .pager a:hover .pager-title,.pager a:focus-visible .pager-title{text-decoration:underline;text-underline-offset:.12em}
 .pager-title{font-size:1.05rem;font-weight:700;letter-spacing:-.02em;line-height:1.25}
+.episode-index{margin-top:2.4rem}
+.episode-index ol{list-style:none;margin:.2rem 0 0;padding:0;border-top:1px solid var(--line)}
+.episode-index li{border-bottom:1px solid var(--line)}
+.episode-index a,.episode-index .current{display:flex;align-items:baseline;gap:.7rem;min-height:48px;padding:.7rem 0;text-decoration:none;font-weight:700;letter-spacing:-.02em;line-height:1.3}
+.episode-index a:hover,.episode-index a:focus-visible{color:var(--red)}
+.episode-index .current{color:var(--muted)}
+.episode-index .ep-num{flex:none;min-width:1.7rem;font-family:"Bodoni Moda",serif;font-size:1.15rem;color:var(--red);font-variant-numeric:tabular-nums}
 @media (prefers-color-scheme: light){
-  .episode-page .section-label,.episode-page .pager-kicker{color:var(--red-dark)}
+  .episode-page .section-label,.episode-page .pager-kicker,.episode-index .ep-num{color:var(--red-dark)}
 }
 @media(max-width:760px){
   .subnav{padding:.4rem 1.15rem}

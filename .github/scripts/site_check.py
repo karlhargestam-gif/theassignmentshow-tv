@@ -35,9 +35,12 @@ class PageParser(HTMLParser):
         self.jsonld = []
         self.imgs = []  # (src, alt or None)
         self.h1_count = 0
+        self.h1_text = []
         self.title = []
         self._in_jsonld = False
         self._in_title = False
+        self._h1_depth = 0
+        self._h1_buf = []
         self._buf = []
 
     def handle_starttag(self, tag, attrs):
@@ -67,6 +70,9 @@ class PageParser(HTMLParser):
             self.refs.append(("src", a["src"]))
         elif tag == "h1":
             self.h1_count += 1
+            if self._h1_depth == 0:
+                self._h1_buf = []
+            self._h1_depth += 1
         elif tag == "title":
             self._in_title = True
             self._title_buf = []
@@ -77,6 +83,10 @@ class PageParser(HTMLParser):
         if tag == "script" and self._in_jsonld:
             self.jsonld.append("".join(self._buf))
             self._in_jsonld = False
+        elif tag == "h1" and self._h1_depth:
+            self._h1_depth -= 1
+            if self._h1_depth == 0:
+                self.h1_text.append(" ".join("".join(self._h1_buf).split()))
         elif tag == "title" and self._in_title:
             self.title.append("".join(self._title_buf).strip())
             self._in_title = False
@@ -84,6 +94,8 @@ class PageParser(HTMLParser):
     def handle_data(self, data):
         if self._in_jsonld:
             self._buf.append(data)
+        elif self._h1_depth:
+            self._h1_buf.append(data)
         elif self._in_title:
             self._title_buf.append(data)
 
@@ -171,6 +183,7 @@ def check(root, host, max_page_kb):
     root = os.path.abspath(root)
     pages = sorted(html_files(root))
     titles = {}
+    descriptions = {}
     if not pages:
         errors.append("no .html files found")
 
@@ -201,6 +214,17 @@ def check(root, host, max_page_kb):
             errors.append(f"{rel}: title duplicates {titles[p.title[0]]}")
         else:
             titles[p.title[0]] = rel
+        description = (p.meta.get("description") or "").strip()
+        if not description:
+            errors.append(f"{rel}: missing meta description")
+        elif description in descriptions:
+            errors.append(f"{rel}: meta description duplicates {descriptions[description]}")
+        else:
+            descriptions[description] = rel
+        if description and "The Assignment Show" not in description:
+            errors.append(f"{rel}: meta description must name The Assignment Show")
+        if p.title and "The Assignment Show" not in p.title[0]:
+            errors.append(f"{rel}: title must name The Assignment Show")
         for src, alt in p.imgs:
             if alt is None:
                 errors.append(f"{rel}: image {src or '(no src)'} is missing alt text")
@@ -226,17 +250,34 @@ def check(root, host, max_page_kb):
         for doc in parsed_ld:
             types |= schema_types(doc)
         if rel == "index.html":
-            if "TVSeries" not in types:
-                errors.append(f"{rel}: homepage JSON-LD is missing TVSeries")
+            if not {"TVSeries", "WebSite", "BreadcrumbList"} <= types:
+                missing = {"TVSeries", "WebSite", "BreadcrumbList"} - types
+                errors.append(f"{rel}: homepage JSON-LD is missing {', '.join(sorted(missing))}")
+            websites = [n for doc in parsed_ld for n in schema_nodes(doc, "WebSite")]
+            if not any(node.get("name") == "The Assignment Show" for node in websites):
+                errors.append(f"{rel}: WebSite name must be The Assignment Show")
+            if not p.title or not p.title[0].startswith("The Assignment Show"):
+                errors.append(f"{rel}: title must lead with The Assignment Show")
+            if not description.startswith("The Assignment Show"):
+                errors.append(f"{rel}: meta description must lead with The Assignment Show")
+            h1 = p.h1_text[0] if p.h1_text else ""
+            if not h1.startswith("The Assignment Show"):
+                errors.append(f"{rel}: h1 {h1!r} must lead with The Assignment Show")
+            for episode_number in range(1, 14):
+                if f'href="/episode-{episode_number}/"' not in html:
+                    errors.append(f"{rel}: missing link to /episode-{episode_number}/")
             for node in (n for doc in parsed_ld for n in schema_nodes(doc, "TVEpisode")):
                 episode_url = node.get("url") or ""
                 if "/episode-" not in episode_url or urlsplit(episode_url).hostname != host:
                     errors.append(f"{rel}: TVEpisode {node.get('name')!r} must link to its own page on {host}")
         elif re.fullmatch(r"episode-(\d+)/index\.html", rel):
             number = int(re.fullmatch(r"episode-(\d+)/index\.html", rel).group(1))
-            if not {"TVEpisode", "VideoObject", "BreadcrumbList"} <= types:
-                missing = {"TVEpisode", "VideoObject", "BreadcrumbList"} - types
+            if not {"TVEpisode", "VideoObject", "BreadcrumbList", "WebSite", "TVSeries"} <= types:
+                missing = {"TVEpisode", "VideoObject", "BreadcrumbList", "WebSite", "TVSeries"} - types
                 errors.append(f"{rel}: JSON-LD missing {', '.join(sorted(missing))}")
+            for other in range(1, 14):
+                if other != number and f'href="/episode-{other}/"' not in html:
+                    errors.append(f"{rel}: missing link to /episode-{other}/")
             episodes = [n for doc in parsed_ld for n in schema_nodes(doc, "TVEpisode")]
             videos = [n for doc in parsed_ld for n in schema_nodes(doc, "VideoObject")]
             if len(episodes) != 1 or len(videos) != 1:
@@ -287,8 +328,14 @@ def check(root, host, max_page_kb):
         try:
             tree = ET.parse(sitemap)
             locs = [el.text.strip() for el in tree.iter() if el.tag.endswith("}loc") and el.text]
+            lastmods = [el.text.strip() for el in tree.iter() if el.tag.endswith("}lastmod") and el.text]
             if not locs:
                 errors.append("sitemap.xml lists no URLs")
+            if len(lastmods) != len(locs):
+                errors.append("sitemap.xml lastmod count does not match its URL count")
+            for value in lastmods:
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                    errors.append(f"sitemap.xml lastmod {value!r} is not a YYYY-MM-DD date")
             expected = [f"https://{host}/"] + [f"https://{host}/episode-{n}/" for n in range(1, 14)]
             missing = [loc for loc in expected if loc not in locs]
             if missing:

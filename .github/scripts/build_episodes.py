@@ -28,7 +28,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HOST = "www.theassignmentshow.tv"
 ORIGIN = f"https://{HOST}"
-SITEMAP_LASTMOD = "2026-10-27"
+SITE_NAME = "The Assignment Show"
+SERIES_NAME = "The Assignment: Ethiopia"
+# Date each URL's visible content last changed. Update one entry when that
+# page changes. Do not stamp every URL with a deploy date. This revision
+# changes the title, description, and episode links on every page.
+CONTENT_LASTMOD = {f"{ORIGIN}/": "2026-12-12"}
+CONTENT_LASTMOD.update({f"{ORIGIN}/episode-{n}/": "2026-12-12" for n in range(1, 14)})
 HERO_ALT = "The Ethiopian highlands, setting of The Assignment: Ethiopia documentary series"
 HERO_IMAGE = f"{ORIGIN}/ethiopia-highlands-hero.jpg"
 MARKER = "/* episode pages */"
@@ -65,8 +71,15 @@ EXTRA_CSS = f"""{MARKER} */
 .pager a[rel="next"]{{margin-left:auto;text-align:right;align-items:flex-end}}
 .pager a:hover .pager-title,.pager a:focus-visible .pager-title{{text-decoration:underline;text-underline-offset:.12em}}
 .pager-title{{font-size:1.05rem;font-weight:700;letter-spacing:-.02em;line-height:1.25}}
+.episode-index{{margin-top:2.4rem}}
+.episode-index ol{{list-style:none;margin:.2rem 0 0;padding:0;border-top:1px solid var(--line)}}
+.episode-index li{{border-bottom:1px solid var(--line)}}
+.episode-index a,.episode-index .current{{display:flex;align-items:baseline;gap:.7rem;min-height:48px;padding:.7rem 0;text-decoration:none;font-weight:700;letter-spacing:-.02em;line-height:1.3}}
+.episode-index a:hover,.episode-index a:focus-visible{{color:var(--red)}}
+.episode-index .current{{color:var(--muted)}}
+.episode-index .ep-num{{flex:none;min-width:1.7rem;font-family:"Bodoni Moda",serif;font-size:1.15rem;color:var(--red);font-variant-numeric:tabular-nums}}
 @media (prefers-color-scheme: light){{
-  .episode-page .section-label,.episode-page .pager-kicker{{color:var(--red-dark)}}
+  .episode-page .section-label,.episode-page .pager-kicker,.episode-index .ep-num{{color:var(--red-dark)}}
 }}
 @media(max-width:760px){{
   .subnav{{padding:.4rem 1.15rem}}
@@ -123,6 +136,57 @@ def meta_description(plain: str) -> str:
         chunk = chunk.rsplit(" ", 1)[0]
     chunk = chunk.rstrip(",;: ")
     return (out + " " + chunk).strip()
+
+
+DANGLING_WORDS = {
+    "a", "an", "and", "as", "at", "but", "for", "from", "in", "into", "of",
+    "on", "or", "the", "to", "who", "with",
+}
+
+
+def episode_title(ep: dict) -> str:
+    return f"{ep['title']} — Episode {ep['n']} | {SITE_NAME}"
+
+
+def episode_meta(ep: dict) -> str:
+    """Lead with the show and episode, then that episode's own sentences."""
+    lead = f"Episode {ep['n']} of {SITE_NAME}. "
+    budget = 160 - len(lead)
+    plain = " ".join(ep["plain"].split())
+    if len(plain) <= budget:
+        text = lead + plain
+    else:
+        parts = re.split(r"(?<=[.!?])\s+", plain)
+        out = ""
+        for part in parts:
+            trial = (out + " " + part).strip()
+            if len(trial) <= budget:
+                out = trial
+            else:
+                break
+        if len(out) < 40:
+            # The first sentence does not fit. Keep a whole clause from it.
+            chunk = plain[:budget].rsplit(" ", 1)[0]
+            candidates = []
+            for sep in (" who ", " where ", " which ", " that ", " to ", " and ", " but ", ", "):
+                if sep in chunk:
+                    left = chunk.rsplit(sep, 1)[0]
+                    if len(left) >= 40:
+                        candidates.append(left)
+            if candidates:
+                chunk = max(candidates, key=len)
+            words = chunk.split()
+            while words and words[-1].lower().strip(",;:.") in DANGLING_WORDS:
+                words.pop()
+            out = " ".join(words).rstrip(",;: ")
+            if out and out[-1] not in ".!?":
+                out += "."
+        text = lead + out
+    if len(text) > 160:
+        raise SystemExit(f"episode {ep['n']} meta description is {len(text)} characters")
+    if not text.startswith(f"Episode {ep['n']} of {SITE_NAME}."):
+        raise SystemExit(f"episode {ep['n']} meta description dropped the show name")
+    return text
 
 
 def assert_safe_description(fragment: str) -> None:
@@ -291,7 +355,7 @@ def json_ld(ep: dict, episodes: list[dict]) -> str:
             "@type": "WebPage",
             "@id": f"{url}#webpage",
             "url": url,
-            "name": f"{ep['title']} — Episode {n} | The Assignment: Ethiopia",
+            "name": episode_title(ep),
             "description": ep["plain"],
             "inLanguage": "en",
             "isPartOf": {"@id": f"{ORIGIN}/#website"},
@@ -305,7 +369,7 @@ def json_ld(ep: dict, episodes: list[dict]) -> str:
                 {
                     "@type": "ListItem",
                     "position": 1,
-                    "name": "The Assignment: Ethiopia",
+                    "name": SITE_NAME,
                     "item": f"{ORIGIN}/",
                 },
                 {
@@ -323,9 +387,18 @@ def json_ld(ep: dict, episodes: list[dict]) -> str:
             ],
         },
         {
+            "@type": "WebSite",
+            "@id": f"{ORIGIN}/#website",
+            "url": f"{ORIGIN}/",
+            "name": SITE_NAME,
+            "alternateName": [SERIES_NAME, "The Assignment Ethiopia"],
+            "inLanguage": "en",
+        },
+        {
             "@type": "TVSeries",
             "@id": f"{ORIGIN}/#series",
-            "name": "The Assignment: Ethiopia",
+            "name": SERIES_NAME,
+            "alternateName": [SITE_NAME, "The Assignment Ethiopia"],
             "url": f"{ORIGIN}/",
         },
         {
@@ -358,11 +431,38 @@ def json_ld(ep: dict, episodes: list[dict]) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+def render_episode_index(episodes: list[dict], current: int) -> str:
+    items = []
+    for other in episodes:
+        number = f"{other['n']:02d}"
+        label = html_text(other["title"])
+        if other["n"] == current:
+            items.append(
+                "          <li><span class=\"current\" aria-current=\"page\">"
+                f"<span class=\"ep-num\">{number}</span> {label}</span></li>"
+            )
+        else:
+            items.append(
+                f"          <li><a href=\"/episode-{other['n']}/\">"
+                f"<span class=\"ep-num\">{number}</span> {label}</a></li>"
+            )
+    body = "\n".join(items)
+    return (
+        "        <nav class=\"episode-index\" aria-label=\"All episodes\">\n"
+        "          <p class=\"section-label\">All episodes</p>\n"
+        "          <ol>\n"
+        f"{body}\n"
+        "          </ol>\n"
+        "        </nav>"
+    )
+
+
 def render_episode(ep: dict, episodes: list[dict]) -> str:
     n = ep["n"]
     url = page_url(n)
-    title = f"{ep['title']} — Episode {n} | The Assignment: Ethiopia"
-    description = meta_description(ep["plain"])
+    title = episode_title(ep)
+    description = episode_meta(ep)
+    index = render_episode_index(episodes, n)
     prev_ep = episodes[n - 2] if n > 1 else None
     next_ep = episodes[n] if n < len(episodes) else None
 
@@ -402,7 +502,7 @@ def render_episode(ep: dict, episodes: list[dict]) -> str:
   <link rel="alternate" hreflang="en" href="{url}" />
   <link rel="alternate" hreflang="x-default" href="{url}" />
 {head_link("prev", prev_ep)}{head_link("next", next_ep)}  <meta property="og:type" content="video.episode" />
-  <meta property="og:site_name" content="The Assignment" />
+  <meta property="og:site_name" content="The Assignment Show" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:title" content="{e_title}" />
   <meta property="og:description" content="{e_desc}" />
@@ -427,7 +527,7 @@ def render_episode(ep: dict, episodes: list[dict]) -> str:
 <body class="episode-page">
   <a class="skip" href="#main">Skip to content</a>
   <header class="subnav">
-    <a class="brand" href="/">The Assignment: Ethiopia</a>
+    <a class="brand" href="/">The Assignment Show</a>
     <nav aria-label="Page navigation">
       <a href="/#story">Story</a>
       <a href="/#cast">Cast</a>
@@ -440,7 +540,7 @@ def render_episode(ep: dict, episodes: list[dict]) -> str:
       <div class="section-inner">
         <nav class="crumbs" aria-label="Breadcrumb">
           <ol>
-            <li><a href="/">The Assignment: Ethiopia</a></li>
+            <li><a href="/">The Assignment Show</a></li>
             <li><a href="/#episodes">Episodes</a></li>
             <li aria-current="page">{crumb}</li>
           </ol>
@@ -451,6 +551,7 @@ def render_episode(ep: dict, episodes: list[dict]) -> str:
         <p class="watch-row"><a class="btn btn-red" href="{ep["youtube"]}" target="_blank" rel="noopener">{YOUTUBE_ICON}Watch on YouTube<span class="visually-hidden"> (opens in a new tab)</span></a></p>
         <nav class="pager" aria-label="More episodes">
 {pager_link("prev", "Previous episode", prev_ep)}{pager_link("next", "Next episode", next_ep)}        </nav>
+{index}
       </div>
     </article>
   </main>
@@ -468,7 +569,7 @@ def render_sitemap(episodes: list[dict]) -> str:
         body.append(
             "  <url>\n"
             f"    <loc>{loc}</loc>\n"
-            f"    <lastmod>{SITEMAP_LASTMOD}</lastmod>\n"
+            f"    <lastmod>{CONTENT_LASTMOD[loc]}</lastmod>\n"
             "    <changefreq>monthly</changefreq>\n"
             f"    <priority>{priority}</priority>\n"
             "  </url>"
@@ -483,7 +584,7 @@ def render_sitemap(episodes: list[dict]) -> str:
 
 def transform(html: str, existing_css: str) -> tuple[str, str, dict[int, str], str]:
     episodes = parse_episodes(html)
-    metas = [meta_description(ep["plain"]) for ep in episodes]
+    metas = [episode_meta(ep) for ep in episodes]
     if len(set(metas)) != len(metas):
         raise SystemExit("episode meta descriptions are not unique")
     html = patch_cards(html, episodes)
