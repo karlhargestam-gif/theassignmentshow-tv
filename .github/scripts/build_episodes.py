@@ -33,7 +33,7 @@ SERIES_NAME = "The Assignment: Ethiopia"
 # Date each URL's visible content last changed. Update one entry when that
 # page changes. Do not stamp every URL with a deploy date. This revision
 # changes the title, description, and episode links on every page.
-CONTENT_LASTMOD = {f"{ORIGIN}/": "2026-12-12"}
+CONTENT_LASTMOD = {f"{ORIGIN}/": "2026-12-24"}
 CONTENT_LASTMOD.update({f"{ORIGIN}/episode-{n}/": "2026-12-12" for n in range(1, 14)})
 HERO_ALT = "The Ethiopian highlands, setting of The Assignment: Ethiopia documentary series"
 HERO_IMAGE = f"{ORIGIN}/ethiopia-highlands-hero.jpg"
@@ -561,22 +561,49 @@ def render_episode(ep: dict, episodes: list[dict]) -> str:
 """
 
 
+HOMEPAGE_IMAGES = (
+    (
+        f"{ORIGIN}/karl-hargestam-speaking.jpg",
+        "Karl Hargestam speaking into a microphone at a podium",
+    ),
+    (
+        f"{ORIGIN}/karl-hargestam-tuxedo-podium.jpg",
+        "Karl Hargestam speaking at a podium in a tuxedo",
+    ),
+    (
+        f"{ORIGIN}/karl-hargestam-portrait-warm.jpg",
+        "Portrait of Karl Hargestam",
+    ),
+)
+
+
 def render_sitemap(episodes: list[dict]) -> str:
     urls = [f"{ORIGIN}/"] + [page_url(ep["n"]) for ep in episodes]
     body = []
     for i, loc in enumerate(urls):
         priority = "1.0" if i == 0 else "0.8"
+        image_xml = ""
+        if i == 0:
+            image_xml = "".join(
+                "    <image:image>\n"
+                f"      <image:loc>{image_loc}</image:loc>\n"
+                f"      <image:title>{title}</image:title>\n"
+                "    </image:image>\n"
+                for image_loc, title in HOMEPAGE_IMAGES
+            )
         body.append(
             "  <url>\n"
             f"    <loc>{loc}</loc>\n"
             f"    <lastmod>{CONTENT_LASTMOD[loc]}</lastmod>\n"
             "    <changefreq>monthly</changefreq>\n"
             f"    <priority>{priority}</priority>\n"
+            f"{image_xml}"
             "  </url>"
         )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
         + "\n".join(body)
         + "\n</urlset>\n"
     )
